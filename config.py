@@ -1,8 +1,6 @@
 BENCHMARK = "SPY"
 
 UNIVERSE = [
-    # Benchmark
-    "SPY",
     # Information Technology
     "AAPL", "MSFT", "NVDA", "AVGO", "ORCL",
     # Financials
