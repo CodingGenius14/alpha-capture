@@ -44,8 +44,6 @@ def create_contributor(contributor: ContributorCreate):
 
 @app.post("/ideas")
 def create_idea(idea: IdeaCreate):
-    if idea.ticker not in UNIVERSE:
-        raise HTTPException(status_code=422, detail="Unknown Ticker")
 
     sql = """
     INSERT INTO ideas (contributor_id, ticker, direction, horizon_days, submitted_at)
