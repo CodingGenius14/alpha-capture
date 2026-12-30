@@ -1,4 +1,6 @@
-from fastapi import FastAPI, HTTPException
+from datetime import datetime
+
+from fastapi import FastAPI, HTTPException, Query
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel
@@ -65,3 +67,38 @@ def create_idea(idea: IdeaCreate):
         "horizon_days": idea.horizon_days,
         "submitted_at": row["submitted_at"]
     }
+
+
+@app.get("/ideas")
+def get_ideas(
+    contributor_id: int | None = None,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    limit: int = Query(default=100, le=500, ge=1)
+):
+    conditions = []
+    values = {"limit": limit}
+
+    if contributor_id is not None:
+        conditions.append("contributor_id = :contributor_id")
+        values["contributor_id"] = contributor_id
+
+    if start is not None:
+        conditions.append("submitted_at >= :start")
+        values["start"] = start
+
+    if end is not None:
+        conditions.append("submitted_at < :end")
+        values["end"] = end
+
+    sql = """SELECT * FROM ideas"""
+
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
+
+    sql += " ORDER BY submitted_at DESC LIMIT :limit"
+
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), values).mappings().all()
+
+    return [dict(row) for row in rows]
