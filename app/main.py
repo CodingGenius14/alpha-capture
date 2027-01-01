@@ -1,17 +1,20 @@
 from datetime import datetime
+import os
+import secrets
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Header
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel
 
-from app.schemas import ContributorCreate, IdeaCreate
+from app.schemas import ContributorCreate, IdeaCreate, IdeaBackfill
 from engine.prices import get_engine
-from config import UNIVERSE
+
 
 app = FastAPI(title="alpha-capture")
 engine = get_engine()
-
+ADMIN_KEY = os.environ["ADMIN_KEY"]
+MAX_BATCH_LIMIT = 5000
 
 class HealthResponse(BaseModel):
     status: str
@@ -44,7 +47,6 @@ def create_contributor(contributor: ContributorCreate):
 
 @app.post("/ideas")
 def create_idea(idea: IdeaCreate):
-
     sql = """
     INSERT INTO ideas (contributor_id, ticker, direction, horizon_days, submitted_at)
     VALUES (:contributor_id, :ticker, :direction, :horizon_days, now())
@@ -65,6 +67,31 @@ def create_idea(idea: IdeaCreate):
         "horizon_days": idea.horizon_days,
         "submitted_at": row["submitted_at"]
     }
+
+
+@app.post("/ideas/backfill")
+def create_backfill(backfill: list[IdeaBackfill], admin_key: str | None = Header(default=None)):
+    if admin_key is None or not secrets.compare_digest(admin_key, ADMIN_KEY):
+        raise HTTPException(status_code=401, detail="Invalid admin key")
+
+    if not backfill:
+        return {"inserted": 0}
+
+    if len(backfill) > MAX_BATCH_LIMIT:
+        raise HTTPException(status_code=422, detail=f"Batch size exceeded max of {MAX_BATCH_LIMIT}")
+
+    sql = """
+    INSERT INTO ideas (contributor_id, ticker, direction, horizon_days, submitted_at)
+    VALUES (:contributor_id, :ticker, :direction, :horizon_days, :submitted_at)
+    """
+
+    try:
+        with engine.begin() as conn:
+            conn.execute(text(sql), [bf.model_dump() for bf in backfill])
+    except IntegrityError:
+        raise HTTPException(status_code=422, detail="Contributor doesn't exist, whole batch was rejected")
+
+    return {"Inserted": len(backfill)}
 
 
 @app.get("/ideas")

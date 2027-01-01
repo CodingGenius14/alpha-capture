@@ -1,6 +1,7 @@
 from typing import Literal
+from datetime import datetime, timezone
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, AwareDatetime
 
 from config import UNIVERSE
 
@@ -22,4 +23,18 @@ class IdeaCreate(BaseModel):
         if value not in UNIVERSE:
             raise ValueError("Unknown Ticker")
         
+        return value
+
+
+class IdeaBackfill(IdeaCreate):
+    submitted_at: AwareDatetime
+
+    @field_validator("submitted_at")
+    @classmethod
+    def validate_submitted_at(cls, value):
+        now_utc = datetime.now(timezone.utc)
+
+        if value > now_utc:
+            raise ValueError("Future times are rejected")
+
         return value
