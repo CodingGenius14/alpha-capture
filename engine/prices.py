@@ -1,5 +1,6 @@
 import os
-from datetime import date
+import pandas as pd
+from datetime import date, timedelta
 
 import yfinance as yf
 from dotenv import load_dotenv
@@ -58,6 +59,23 @@ def get_price(engine, ticker, as_of_date):
         result = conn.execute(text(sql), {"ticker": ticker, "as_of_date": as_of_date})
         return result.scalar()
 
+
+def get_price_history(engine, as_of_date, lookback_days=400):
+    start_date = as_of_date - timedelta(days=lookback_days)
+
+    sql = """
+    SELECT date, ticker, adj_close FROM prices
+    WHERE :start_date < date AND date <= :as_of_date
+    ORDER BY date
+    """
+
+    with engine.connect() as conn:
+        prices = pd.read_sql(text(sql), conn, params={"start_date": start_date, "as_of_date": as_of_date})
+
+
+    prices["date"] = pd.to_datetime(prices["date"])
+
+    return pd.pivot(prices, index="date", columns="ticker", values="adj_close")
 
 if __name__ == "__main__":
     engine = get_engine()
